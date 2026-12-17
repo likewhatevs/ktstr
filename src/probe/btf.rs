@@ -670,8 +670,13 @@ pub fn discover_bpf_symbols(stack_names: &[&str]) -> Vec<StackFunction> {
     let mut results = Vec::new();
 
     for info in ProgInfoIter::default() {
-        let info_name = match info.name.to_str() {
-            Ok(n) if !n.is_empty() => n.to_string(),
+        // `info.name` is a `CString` up to libbpf-rs 0.26 and an
+        // `OsString` from 0.27 on, and their `to_str()` return types
+        // differ. `to_string_lossy()` is on both and only borrows when
+        // the name is valid UTF-8, so this skips the same names on
+        // either version.
+        let info_name = match info.name.to_string_lossy() {
+            std::borrow::Cow::Borrowed(n) if !n.is_empty() => n.to_string(),
             _ => continue,
         };
         if info.ty == libbpf_rs::ProgramType::StructOps {
